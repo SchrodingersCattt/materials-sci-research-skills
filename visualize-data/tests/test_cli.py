@@ -1,4 +1,4 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 import hashlib
 import json
@@ -112,7 +112,7 @@ def test_source_clipping_fails(tmp_path: Path) -> None:
 
 def test_whitespace_failure(tmp_path: Path) -> None:
     manifest = make_manifest(tmp_path)
-    data = json.loads(manifest.read_text())
+    data = json.loads(manifest.read_text(encoding="utf-8"))
     data["checks"]["whitespace"]["min_ink_fraction"] = 0.9
     manifest.write_text(json.dumps(data))
     result = run_cli("whitespace", "audit", "--manifest", str(manifest), expected=1)
@@ -128,7 +128,7 @@ def test_raster_crop_rejects_clipped_source(tmp_path: Path) -> None:
 
 
 def test_skill_line_limit() -> None:
-    assert len((ROOT / "SKILL.md").read_text().splitlines()) <= 100
+    assert len((ROOT / "SKILL.md").read_text(encoding="utf-8").splitlines()) <= 100
 
 
 def test_text_containment_pass_and_fail(tmp_path: Path) -> None:
@@ -159,7 +159,7 @@ def test_text_containment_pass_and_fail(tmp_path: Path) -> None:
 
 def test_strict_qa_rejects_vacuous_manifest(tmp_path: Path) -> None:
     manifest = make_manifest(tmp_path)
-    data = json.loads(manifest.read_text())
+    data = json.loads(manifest.read_text(encoding="utf-8"))
     data["outputs"] = [{"path": "_qa/figure.png"}]
     (tmp_path / "_qa").mkdir()
     (tmp_path / "_qa" / "figure.png").write_bytes((tmp_path / "figure.png").read_bytes())

@@ -1,0 +1,28 @@
+# Pinned environment for the visualize-data QA CLI.
+#
+# The repository previously shipped NO environment definition at all, so the versions
+# the checks were designed and tested against were unreproducible, and `jsonschema` -
+# which the manifest validator imports inside a try/except - could be missing without any
+# signal other than silently weaker schema validation.
+#
+# Create with:
+#   python -m venv .venv
+#   .venv/Scripts/python -m pip install -r requirements.txt
+#
+# Required by the CLI itself:
+numpy==2.4.6
+Pillow==13.0.0
+scipy==1.17.1
+# Strongly recommended: manifest.py wraps this import in try/except and SKIPS schema
+# validation when it is absent. doctor reports "jsonschema": false in that case.
+jsonschema==4.26.0
+# Development / CI:
+pytest==9.2.0
+# Optional: only needed by qa/cvd_preview.py, which renders colour-vision-deficiency
+# previews. Everything else works without it.
+colorspacious==1.1.2
+#
+# External binaries, not installable here, checked by `doctor`:
+#   pdftoppm   (poppler)    - rasterising PDF panels and deliverables
+#   rsvg-convert (librsvg)  - rasterising SVG panels
+# A missing backend is an input error, never a silent skip.

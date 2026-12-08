@@ -372,6 +372,73 @@ def _text_containment_result(spec: dict[str, Any]) -> CheckResult:
     return CheckResult("text-containment", findings, {"record_count": len(records)})
 
 
+def _label_panel_result(spec: dict[str, Any]) -> CheckResult:
+    helpers = _load_qa_helpers()
+    image, _ = load_rgb(Path(spec["image"]))
+    records = [helpers.LabelRecord(
+        label=item["id"], target_xy_px=tuple(item["target_xy_px"]),
+        text_xy_px=tuple(item["text_xy_px"]), fontsize_pt=float(item["fontsize_pt"]),
+    ) for item in spec["records"]]
+    errors = helpers.validate_label_panel(
+        panel=spec.get("panel", "labels"), image=image, records=records,
+        cluster_center_px=tuple(spec["cluster_center_px"]),
+        min_data_clearance_px=float(spec.get("min_data_clearance_px", 8.0)),
+        min_label_edge_distance_factor=float(spec.get("min_label_edge_distance_factor", 0.4)),
+        dpi=float(spec.get("dpi", 220.0)),
+    )
+    findings = [Finding(error.rule, "error", error.detail, panel=error.panel) for error in errors]
+    return CheckResult("labels", findings, {"record_count": len(records)})
+
+
+def labels_manifest_result(manifest: dict[str, Any]) -> CheckResult:
+    """Run the label/leader checks from a spec embedded in the manifest.
+
+    `labels check` existed but was NOT reachable from `qa run --strict`, so the strict
+    gate could pass a figure whose labels collide, sit on data, or lead with an
+    over-long arrow - every rule in section 2.1 of FIGURE_QA.md. This closes that gap
+    for manifests that declare a `labels` spec.
+
+    A manifest without a `labels` spec is REPORTED as not applied rather than silently
+    skipped: "absence is not equivalent to inapplicability" (MANIFEST.md).
+    """
+    spec = manifest.get("labels")
+    if not spec:
+        return CheckResult("labels", [], {"applied": False, "reason": "manifest declares no labels spec"})
+    if not (spec.get("records") and spec.get("image") and spec.get("cluster_center_px")):
+        return CheckResult("labels", [Finding(
+            "labels-spec", "error",
+            "the manifest's labels spec needs `image`, `cluster_center_px` and at least one "
+            "`records` entry; a partial spec would silently check nothing",
+        )], {"applied": True})
+    return _label_panel_result(spec)
+
+
+def _anisotropic_result(manifest: dict[str, Any]) -> CheckResult:
+    """Fail when a declared panel transform scales x and y differently.
+
+    Same reasoning as labels_manifest_result: `raster check` implements this rule but was
+    not reachable from `qa run --strict`.
+    """
+    transformations = manifest.get("transformations") or {}
+    tolerance = float(transformations.get("tolerance", 1e-6))
+    findings = []
+    checked = 0
+    for entry in transformations.get("records", []):
+        sx, sy = entry.get("scale_x"), entry.get("scale_y")
+        if sx is None or sy is None:
+            continue
+        checked += 1
+        if abs(float(sx) - float(sy)) > tolerance:
+            findings.append(Finding(
+                "anisotropic-scaling", "error",
+                f"panel {entry.get('panel')!r} scales x by {float(sx):g} and y by {float(sy):g}",
+                panel=entry.get("panel"),
+            ))
+    if not transformations:
+        return CheckResult("anisotropic-scaling", [], {"applied": False, "reason": "no transformations declared"})
+    return CheckResult("anisotropic-scaling", findings, {"applied": True, "checked": checked})
+
+
 def command_labels_contain(args: argparse.Namespace) -> int:
     spec = json.loads(args.spec.read_text(encoding="utf-8"))
     return _report_and_exit([_text_containment_result(spec)], args.json_report)
@@ -474,6 +541,13 @@ def command_qa_run(args: argparse.Namespace) -> int:
             declaration_result(manifest, "quantitative", ["transformations", "units"]),
             declaration_result(manifest, "deviations", ["records"]),
             text_containment_manifest_result(manifest),
+            # Rules from FIGURE_QA.md section 2.1 (label/leader placement) and the
+            # raster-scaling rule were implemented but unreachable from this gate, so a
+            # strict run could pass a figure whose labels overlap or whose artwork was
+            # stretched. Both now run when the manifest declares the data, and are
+            # reported as not applied when it does not, rather than silently skipped.
+            labels_manifest_result(manifest),
+            _anisotropic_result(manifest),
         ])
         results.append(check_review(manifest, file_hash(output)))
     report = print_report(results)

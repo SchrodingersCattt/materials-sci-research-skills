@@ -326,3 +326,46 @@ Composite acceptance:
 Cropping is permitted only after source clipping passes. A visible lobe, marker,
 glyph, error bar, line, or surface cut by an edge is a blocking failure regardless
 of whitespace, occupancy, or other QA results.
+
+## 10. Colour (a gap in this standard, and the tool that partly closes it)
+
+This document defines no colour rule. It names no colourblind-safe palette, requires no
+CVD simulation, and says nothing about colorbars or contrast. The practical consequence
+is that a figure can pass every check here while encoding its entire result in red versus
+green text.
+
+Journal artwork specifications do require more. ACS, verbatim: "Avoid relying on color
+alone to represent information. Use indicators such as symbols, text labels, or patterns
+to ensure the data is accessible to those with color vision deficiency or other visual
+conditions", with WCAG contrast minima of 4.5:1 for text and 3:1 for non-text elements.
+
+Two things are provided for this, and neither is a substitute for the other:
+
+- **`qa/cvd_preview.py`** renders `_normal`, `_deutan`, `_protan` and `_tritan` previews
+  at a chosen severity, hash-binds every output, and writes a manifest carrying a
+  required `limitations` field. All three deficiencies are produced, because CPK's
+  green chlorine and red oxygen fail the **red/green** axis, which tritanopia leaves
+  intact; a tritan-only check would pass the pair most readers cannot separate.
+- **Redundant encoding remains mandatory and manual.** A preview shows where colour is
+  carrying information alone. It cannot supply the symbol, pattern or direct label that
+  fixes it. Treat a preview that shows two indistinguishable marks as a failure of the
+  figure, not of the palette.
+
+Contrast is measured against the actual background, and a near-white background is
+assumed by the pixel checks here (`any(rgb < 245)`). Dark or tinted backgrounds are out
+of scope for those checks and must be handled by a declared deviation.
+
+## 11. What `qa run --strict` now applies
+
+Two rule families were implemented but unreachable from the aggregate gate, so a strict
+run could pass a figure that violated them:
+
+- **Label and leader placement** (section 2.1). Applied when the manifest declares a
+  `labels` spec with `image`, `cluster_center_px` and `records`; without a spec the stage
+  is reported as **not applied**, with the reason, rather than silently skipped.
+- **Anisotropic scaling.** Applied when the manifest declares `transformations.records`
+  with `scale_x`/`scale_y`; the same reporting rule applies.
+
+`geometry check` and the per-panel `raster check` remain separate subcommands. A manifest
+that declares partial data for either stage is an error, not a pass: a spec that could
+not have checked anything must not be reported as a successful check.
